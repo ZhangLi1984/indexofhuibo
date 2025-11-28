@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>每日研报汇编 - 最近7天</title>
+    <!-- 引入 Tailwind CSS 进行快速样式设计 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 FontAwesome 图标 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f3f4f6;
+        }
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 3px solid #3b82f6;
+            width: 20px;
+            height: 20px;
+            -webkit-animation: spin 1s linear infinite; /* Safari */
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Markdown 内容预览样式 */
+        .markdown-preview {
+            font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.375rem;
+            padding: 1rem;
+            white-space: pre-wrap; /* 保留换行 */
+            overflow-x: auto;
+            max-height: 400px; /* 最大高度，超过滚动 */
+            overflow-y: auto;
+            color: #334155;
+        }
+        /* 模态框样式 */
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(2px);
+        }
+    </style>
+</head>
+<body class="text-gray-800 min-h-screen flex flex-col">
+
+    <!-- 顶部导航栏 -->
+    <nav class="bg-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row justify-between h-auto sm:h-16 items-center py-2 sm:py-0">
+                <div class="flex items-center mb-2 sm:mb-0">
+                    <i class="fa-solid fa-book-open text-blue-600 text-2xl mr-3"></i>
+                    <h1 class="text-xl font-bold text-gray-900 hidden sm:block">研报汇编 / 每日报告</h1>
+                    <h1 class="text-xl font-bold text-gray-900 sm:hidden">研报汇编</h1>
+                </div>
+                
+                <!-- 按钮组 -->
+                <div class="flex flex-wrap justify-center gap-2">
+                    <button onclick="clearCacheAndReload()" class="text-gray-500 hover:text-blue-600 px-3 py-2 rounded-lg text-sm font-medium transition duration-150 ease-in-out border border-transparent hover:border-gray-200" title="强制刷新数据">
+                        <i class="fa-solid fa-rotate-right"></i>
+                        <span class="hidden lg:inline ml-1">刷新</span>
+                    </button>
+                    
+                    <!-- 新增：复制2天 -->
+                    <button id="copy2DaysBtn" onclick="copyContent(2)" class="bg-white border border-blue-600 text-blue-600 hover:bg-blue-50 px-3 py-2 rounded-lg text-sm font-medium transition duration-150 ease-in-out flex items-center shadow-sm disabled:opacity-50">
+                        <i class="fa-regular fa-copy mr-2"></i>
+                        <span>复制最近2天</span>
+                    </button>
+
+                    <!-- 原有：复制7天 -->
+                    <button id="copy7DaysBtn" onclick="copyContent(7)" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-sm font-medium transition duration-150 ease-in-out flex items-center shadow-sm disabled:opacity-50">
+                        <i class="fa-regular fa-copy mr-2"></i>
+                        <span>复制最近7天</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 状态提示栏 -->
+    <div id="statusMessage" class="hidden max-w-7xl mx-auto px-4 mt-4">
+        <div class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded shadow-sm">
+            <div class="flex items-center">
+                <div class="loader mr-3 hidden" id="loadingSpinner"></div>
+                <p class="text-sm text-blue-700" id="statusText">正在初始化...</p>
+            </div>
+            <!-- 进度条 -->
+            <div id="progressContainer" class="w-full bg-gray-200 rounded-full h-2.5 mt-2 hidden">
+                <div id="progressBar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主要内容区域 -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        <div id="contentArea">
+            <div class="text-center py-20">
+                <div class="inline-block loader w-10 h-10 border-4 border-t-blue-600 mb-4"></div>
+                <p class="text-gray-500">正在获取最新报告...</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="bg-white border-t mt-auto">
+        <div class="max-w-7xl mx-auto py-6 px-4 text-center text-sm text-gray-500">
+            <p>数据来源: <a href="https://github.com/ZhangLi1984/huiboyanbao" target="_blank" class="text-blue-600 hover:underline">ZhangLi1984/huiboyanbao</a></p>
+            <p class="text-xs mt-1 text-gray-400">本地缓存: 15分钟</p>
+        </div>
+    </footer>
+
+    <!-- 复制失败时的手动复制弹窗 -->
+    <div id="copyModal" class="fixed inset-0 z-[100] hidden modal-overlay flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-2xl flex flex-col max-h-[90vh]">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-bold text-gray-800">
+                    <i class="fa-solid fa-clipboard-check text-blue-600 mr-2"></i>批量复制内容
+                </h3>
+                <button onclick="closeCopyModal()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fa-solid fa-times text-xl"></i>
+                </button>
+            </div>
+            <div class="p-4 flex-grow overflow-hidden flex flex-col">
+                <p class="text-sm text-gray-600 mb-2 bg-yellow-50 p-2 rounded border border-yellow-200">
+                    <i class="fa-solid fa-circle-info mr-1 text-yellow-600"></i>
+                    内容已下载。如果自动复制失败，请点击下方按钮，或手动全选复制。
+                </p>
+                <textarea id="modalTextarea" class="w-full flex-grow p-3 border rounded-md font-mono text-sm bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:outline-none resize-none" readonly></textarea>
+            </div>
+            <div class="p-4 border-t bg-gray-50 flex justify-end gap-3 rounded-b-lg">
+                <button onclick="closeCopyModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-200 rounded transition">关闭</button>
+                <button onclick="manualCopyFromModal()" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 shadow transition font-medium">
+                    <i class="fa-regular fa-copy mr-1"></i> 确认复制
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 配置信息
+        const CONFIG = {
+            owner: 'ZhangLi1984',
+            repo: 'huiboyanbao',
+            branch: 'main', 
+            basePath: '每日报告',
+            daysToShow: 7,
+            cacheKey: 'huiboyanbao_cache_v3',
+            cacheDuration: 15 * 60 * 1000 
+        };
+
+        let globalFileList = [];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initApp();
+        });
+
+        // --- 辅助函数 ---
+        function showStatus(msg, isLoading = false, showProgress = false) {
+            const statusDiv = document.getElementById('statusMessage');
+            const statusText = document.getElementById('statusText');
+            const spinner = document.getElementById('loadingSpinner');
+            const progressContainer = document.getElementById('progressContainer');
+
+            statusDiv.classList.remove('hidden');
+            statusText.innerText = msg;
+            
+            if (isLoading) spinner.classList.remove('hidden');
+            else spinner.classList.add('hidden');
+
+            if (showProgress) {
+                progressContainer.classList.remove('hidden');
+                document.getElementById('progressBar').style.width = '0%';
+            } else {
+                progressContainer.classList.add('hidden');
+            }
+        }
+
+        function hideStatus() {
+            document.getElementById('statusMessage').classList.add('hidden');
+        }
+
+        // --- 核心：稳健的复制逻辑 ---
+        async function robustCopyToClipboard(text) {
+            // 尝试标准 API
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch (err) {
+                    console.warn("标准复制 API 失败 (可能是权限问题):", err);
+                }
+            }
+
+            // 尝试 execCommand (同步环境有效，但在 async 后通常会失效)
+            try {
+                const textArea = document.createElement("textarea");
+                textArea.value = text;
+                textArea.style.position = "fixed"; 
+                textArea.style.left = "-9999px";
+                document.body.appendChild(textArea);
+                textArea.select();
+                const successful = document.execCommand('copy');
+                document.body.removeChild(textArea);
+                if (successful) return true;
+            } catch (err) {
+                console.warn("execCommand 失败:", err);
+            }
+
+            return false; // 所有自动尝试都失败
+        }
+
+        // --- 模态框逻辑 ---
+        function showCopyModal(content) {
+            const modal = document.getElementById('copyModal');
+            const textarea = document.getElementById('modalTextarea');
+            textarea.value = content;
+            modal.classList.remove('hidden');
+            // 自动选中
+            setTimeout(() => {
+                textarea.select();
+                textarea.setSelectionRange(0, 99999);
+            }, 100);
+        }
+
+        function closeCopyModal() {
+            document.getElementById('copyModal').classList.add('hidden');
+        }
+
+        function manualCopyFromModal() {
+            const textarea = document.getElementById('modalTextarea');
+            textarea.select();
+            textarea.setSelectionRange(0, 99999); // 移动端兼容
+            
+            try {
+                // 在按钮点击事件中，execCommand 通常 100% 成功
+                const success = document.execCommand('copy');
+                if (success) {
+                    const btn = event.currentTarget;
+                    const originalHTML = btn.innerHTML;
+                    btn.innerHTML = '<i class="fa-solid fa-check"></i> 复制成功';
+                    btn.classList.replace('bg-blue-600', 'bg-green-600');
+                    btn.classList.replace('hover:bg-blue-700', 'hover:bg-green-700');
+                    
+                    setTimeout(() => {
+                        closeCopyModal();
+                        // 恢复按钮状态
+                        setTimeout(() => {
+                            btn.innerHTML = originalHTML;
+                            btn.classList.replace('bg-green-600', 'bg-blue-600');
+                            btn.classList.replace('hover:bg-green-700', 'hover:bg-blue-700');
+                        }, 500);
+                    }, 800);
+                } else {
+                    alert('浏览器拒绝复制，请手动按 Ctrl+C');
+                }
+            } catch (err) {
+                alert('请手动选中文本并复制');
+            }
+        }
+
+        // --- 数据加载 ---
+        async function initApp() {
+            const cachedData = localStorage.getItem(CONFIG.cacheKey);
+            if (cachedData) {
+                try {
+                    const { timestamp, data } = JSON.parse(cachedData);
+                    if (new Date().getTime() - timestamp < CONFIG.cacheDuration) {
+                        console.log("使用缓存数据");
+                        renderData(data);
+                        return;
+                    }
+                } catch(e) { localStorage.removeItem(CONFIG.cacheKey); }
+            }
+            await fetchDataWithFallback();
+        }
+
+        async function fetchDataWithFallback() {
+            try {
+                console.log("尝试使用 GitHub API...");
+                const data = await fetchFromGitHub();
+                saveAndRender(data);
+            } catch (error) {
+                console.warn("GitHub API 失败:", error.message);
+                if (error.message.includes("403") || error.message.includes("Rate Limit") || error.message.includes("Failed to fetch")) {
+                    try {
+                        console.log("切换到备用线路 (jsDelivr)...");
+                        showStatus("GitHub API 繁忙，正在切换到备用线路...", true);
+                        const data = await fetchFromJsDelivr();
+                        saveAndRender(data);
+                        hideStatus(); 
+                    } catch (fallbackError) {
+                        renderError(`无法获取数据。<br>${fallbackError.message}`);
+                    }
+                } else {
+                    renderError(`发生错误: ${error.message}`);
+                }
+            }
+        }
+
+        function renderError(msg) {
+            document.getElementById('contentArea').innerHTML = `
+                <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded relative">
+                    <strong class="font-bold">加载失败</strong><span class="block mt-1">${msg}</span>
+                    <button onclick="clearCacheAndReload()" class="mt-3 bg-red-100 hover:bg-red-200 text-red-800 px-3 py-1 rounded text-sm">重试</button>
+                </div>`;
+        }
+
+        function saveAndRender(data) {
+            localStorage.setItem(CONFIG.cacheKey, JSON.stringify({ timestamp: new Date().getTime(), data: data }));
+            renderData(data);
+        }
+
+        async function fetchFromGitHub() {
+            const apiUrl = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/git/trees/${CONFIG.branch}?recursive=1`;
+            const resp = await fetch(apiUrl);
+            if (resp.status === 403) throw new Error("GitHub API Rate Limit (403)");
+            if (!resp.ok) throw new Error(`GitHub API Error: ${resp.status}`);
+            const treeData = await resp.json();
+            return processFileList(treeData.tree.map(item => item.path));
+        }
+
+        async function fetchFromJsDelivr() {
+            const apiUrl = `https://data.jsdelivr.com/v1/package/gh/${CONFIG.owner}/${CONFIG.repo}@${CONFIG.branch}/flat`;
+            const resp = await fetch(apiUrl);
+            if (!resp.ok) throw new Error(`jsDelivr API Error: ${resp.status}`);
+            const data = await resp.json();
+            return processFileList(data.files.map(f => f.name.startsWith('/') ? f.name.substring(1) : f.name));
+        }
+
+        function processFileList(filePaths) {
+            const dateRegex = /^每日报告\/(\d{4}-\d{2}-\d{2})\/(.+?\.md)$/;
+            const grouped = {};
+            filePaths.forEach(path => {
+                let decodedPath = path;
+                try { decodedPath = decodeURIComponent(path); } catch(e){}
+                const match = decodedPath.match(dateRegex);
+                if (match) {
+                    const date = match[1];
+                    const filename = match[2];
+                    if (!grouped[date]) grouped[date] = [];
+                    grouped[date].push({
+                        name: filename,
+                        path: decodedPath,
+                        html_url: `https://github.com/${CONFIG.owner}/${CONFIG.repo}/blob/${CONFIG.branch}/${encodeURI(decodedPath)}`,
+                        download_url: `https://cdn.jsdelivr.net/gh/${CONFIG.owner}/${CONFIG.repo}@${CONFIG.branch}/${encodeURI(decodedPath)}`
+                    });
+                }
+            });
+            const sortedDates = Object.keys(grouped).sort((a, b) => new Date(b) - new Date(a));
+            return sortedDates.slice(0, CONFIG.daysToShow).map(date => ({ date: date, files: grouped[date] }));
+        }
+
+        function renderData(data) {
+            const contentArea = document.getElementById('contentArea');
+            contentArea.innerHTML = ''; 
+            globalFileList = []; 
+
+            if (!data || data.length === 0) {
+                contentArea.innerHTML = `<div class="text-center text-gray-500 py-10">未找到最近7天的每日报告数据。</div>`;
+                return;
+            }
+
+            data.forEach(group => {
+                group.files.sort((a, b) => b.name.localeCompare(a.name));
+                // 将文件按日期顺序加入全局列表
+                group.files.forEach(f => {
+                    globalFileList.push({ ...f, date: group.date });
+                });
+
+                const sectionId = `section-${group.date}`;
+                const sectionHtml = `
+                    <div class="mb-10 fade-in">
+                        <h2 class="text-2xl font-bold text-gray-800 mb-4 border-l-4 border-blue-600 pl-3 flex items-center">
+                            <i class="fa-regular fa-calendar-days mr-2 text-gray-400 text-lg"></i>
+                            ${group.date}
+                            <span class="text-sm font-normal text-gray-500 ml-3 bg-gray-200 px-2 py-0.5 rounded-full">${group.files.length} 份报告</span>
+                        </h2>
+                        <div class="grid grid-cols-1 gap-6" id="${sectionId}">
+                            ${group.files.map((file, index) => renderCard(file, group.date, index)).join('')}
+                        </div>
+                    </div>
+                `;
+                contentArea.innerHTML += sectionHtml;
+            });
+        }
+
+        function renderCard(file, date, index) {
+            let timeDisplay = '';
+            const timeMatch = file.name.match(/(\d{2})(\d{2})(\d{2})/);
+            if (timeMatch && file.name.includes('analysis_report')) {
+                timeDisplay = `<span class="text-xs text-blue-500 bg-blue-50 px-2 py-1 rounded ml-auto font-mono">${timeMatch[1]}:${timeMatch[2]}:${timeMatch[3]}</span>`;
+            }
+            const uniqueId = `file-${date}-${index}`.replace(/[^a-zA-Z0-9-]/g, '');
+
+            return `
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 card-hover transition-all duration-300 flex flex-col">
+                    <div class="flex items-start justify-between mb-2">
+                        <div class="flex items-center">
+                            <div class="bg-gray-100 rounded p-2 text-gray-500 mr-3">
+                                <i class="fa-brands fa-markdown text-xl"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-semibold text-gray-800 break-all" title="${file.name}">
+                                    ${file.name.replace('.md', '')}
+                                </h3>
+                                <p class="text-xs text-gray-400">${date}</p>
+                            </div>
+                        </div>
+                        ${timeDisplay}
+                    </div>
+                    <div id="content-${uniqueId}" class="hidden mt-3 mb-3">
+                        <div class="flex items-center text-sm text-gray-400 mb-2">
+                            <i class="fa-solid fa-spinner fa-spin mr-2"></i> 正在加载内容...
+                        </div>
+                    </div>
+                    <div class="flex gap-2 mt-auto pt-3 border-t border-gray-50">
+                        <button onclick="toggleContent('${file.download_url}', 'content-${uniqueId}', this)" class="flex-1 text-center text-sm bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 py-1.5 rounded transition">
+                            <i class="fa-solid fa-eye mr-1"></i> <span>预览</span>
+                        </button>
+                        <a href="${file.html_url}" target="_blank" class="text-center text-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 py-1.5 px-3 rounded transition" title="GitHub">
+                            <i class="fa-brands fa-github"></i>
+                        </a>
+                         <button onclick="copySingleFile('${file.download_url}', '${file.name}', this)" class="text-center text-sm bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 py-1.5 px-4 rounded transition" title="复制">
+                            <i class="fa-regular fa-copy"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function toggleContent(url, elementId, btn) {
+            const contentDiv = document.getElementById(elementId);
+            const btnSpan = btn.querySelector('span');
+            if (contentDiv.classList.contains('hidden')) {
+                contentDiv.classList.remove('hidden');
+                btnSpan.innerText = '收起';
+                if (!contentDiv.dataset.loaded) {
+                    try {
+                        const resp = await fetch(url);
+                        if (!resp.ok) throw new Error("Fetch failed");
+                        const text = await resp.text();
+                        contentDiv.innerHTML = `<div class="markdown-preview">${escapeHtml(text)}</div>`;
+                        contentDiv.dataset.loaded = "true";
+                    } catch (e) {
+                        contentDiv.innerHTML = `<p class="text-red-500 text-sm">加载失败: ${e.message}</p>`;
+                    }
+                }
+            } else {
+                contentDiv.classList.add('hidden');
+                btnSpan.innerText = '预览';
+            }
+        }
+
+        function escapeHtml(unsafe) {
+            return unsafe.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        function clearCacheAndReload() {
+            localStorage.removeItem(CONFIG.cacheKey);
+            location.reload();
+        }
+
+        async function copySingleFile(url, filename, btn) {
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+            btn.disabled = true;
+            try {
+                const resp = await fetch(url);
+                const text = await resp.text();
+                const content = `${filename}\n---\n${text}`;
+                const success = await robustCopyToClipboard(content);
+                if (success) {
+                    btn.innerHTML = '<i class="fa-solid fa-check"></i>';
+                } else {
+                    // 单个文件复制失败也弹窗，保证可用性
+                    showCopyModal(content);
+                    btn.innerHTML = '<i class="fa-regular fa-copy"></i>'; 
+                }
+            } catch (e) {
+                console.error(e);
+                alert('获取内容失败');
+                btn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+            }
+            setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 2000);
+        }
+
+        // --- 核心：批量复制 ---
+        async function copyContent(daysToCopy) {
+            const btnId = daysToCopy === 7 ? 'copy7DaysBtn' : 'copy2DaysBtn';
+            const btn = document.getElementById(btnId);
+            const originalHTML = btn.innerHTML;
+            const progressBar = document.getElementById('progressBar');
+            
+            if (globalFileList.length === 0) {
+                alert("列表为空，请等待数据加载");
+                return;
+            }
+
+            // 筛选最近 N 天的文件
+            // globalFileList 已经按日期降序排列（新的在前）
+            // 我们需要获取这些文件，直到日期跨度超过 daysToCopy
+            
+            // 提取所有唯一日期
+            const uniqueDates = [...new Set(globalFileList.map(f => f.date))]; // 2025-11-28, 2025-11-27...
+            const targetDates = uniqueDates.slice(0, daysToCopy); // 取前 N 个日期
+            
+            // 筛选文件
+            const targetFiles = globalFileList.filter(f => targetDates.includes(f.date));
+
+            if (targetFiles.length === 0) {
+                alert(`最近 ${daysToCopy} 天没有文件`);
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> 获取中...`;
+            showStatus(`正在下载最近 ${daysToCopy} 天 (${targetFiles.length} 个文件) 的内容...`, true, true);
+
+            let combinedContent = "";
+            let successCount = 0;
+
+            try {
+                const batchSize = 5;
+                for (let i = 0; i < targetFiles.length; i += batchSize) {
+                    const batch = targetFiles.slice(i, i + batchSize);
+                    const promises = batch.map(async (file) => {
+                        try {
+                            const resp = await fetch(file.download_url);
+                            if(resp.ok) {
+                                const text = await resp.text();
+                                return { success: true, text: `${file.name}\n---\n${text}\n\n` };
+                            }
+                            return { success: false, text: `${file.name}\n---\n[下载失败]\n\n` };
+                        } catch (e) {
+                            return { success: false, text: `${file.name}\n---\n[网络错误]\n\n` };
+                        }
+                    });
+
+                    const results = await Promise.all(promises);
+                    results.forEach(res => { combinedContent += res.text; if (res.success) successCount++; });
+
+                    const percent = Math.round((Math.min(i + batchSize, targetFiles.length) / targetFiles.length) * 100);
+                    progressBar.style.width = `${percent}%`;
+                }
+
+                // 下载完成，尝试复制
+                const success = await robustCopyToClipboard(combinedContent);
+
+                if (success) {
+                    showStatus(`完成！已复制 ${successCount} 个文件。`, false, false);
+                    btn.innerHTML = `<i class="fa-solid fa-check mr-2"></i> 成功`;
+                    btn.classList.add('bg-green-600', 'hover:bg-green-700', 'text-white');
+                    if(daysToCopy === 2) btn.classList.remove('text-blue-600', 'bg-white');
+                } else {
+                    // 自动复制失败，呼出模态框
+                    showStatus(`自动复制被拦截，请在弹窗中确认复制。`, false, false);
+                    showCopyModal(combinedContent);
+                    btn.innerHTML = `<i class="fa-solid fa-exclamation mr-2"></i> 请确认`;
+                }
+
+                setTimeout(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = originalHTML;
+                    // 简单的重置样式逻辑
+                    if (daysToCopy === 7) {
+                        btn.className = "bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-sm font-medium transition duration-150 ease-in-out flex items-center shadow-sm";
+                    } else {
+                        btn.className = "bg-white border border-blue-600 text-blue-600 hover:bg-blue-50 px-3 py-2 rounded-lg text-sm font-medium transition duration-150 ease-in-out flex items-center shadow-sm";
+                    }
+                    hideStatus();
+                }, 3000);
+
+            } catch (err) {
+                console.error(err);
+                showStatus(`错误: ${err.message}`, false, false);
+                btn.disabled = false;
+                btn.innerText = "重试";
+            }
+        }
+    </script>
+</body>
+</html>
