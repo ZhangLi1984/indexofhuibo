@@ -63,8 +63,7 @@
             padding: 1rem;
             white-space: pre-wrap; /* 保留换行 */
             overflow-x: auto;
-            max-height: 400px; /* 最大高度，超过滚动 */
-            overflow-y: auto;
+            /* 移除 max-height 和 overflow-y，让内容自然撑开 */
             color: #334155;
         }
         /* 模态框样式 */
@@ -92,8 +91,14 @@
                         <i class="fa-solid fa-rotate-right"></i>
                         <span class="hidden lg:inline ml-1">刷新</span>
                     </button>
+
+                    <!-- 新增：复制 Prompt 按钮 -->
+                    <button onclick="copyPrompt()" class="bg-white border border-purple-500 text-purple-600 hover:bg-purple-50 px-3 py-2 rounded-lg text-sm font-medium transition duration-150 ease-in-out flex items-center shadow-sm" title="复制提示词">
+                        <i class="fa-solid fa-wand-magic-sparkles mr-2"></i>
+                        <span>复制提示词</span>
+                    </button>
                     
-                    <!-- 新增：复制2天 -->
+                    <!-- 原有：复制2天 -->
                     <button id="copy2DaysBtn" onclick="copyContent(2)" class="bg-white border border-blue-600 text-blue-600 hover:bg-blue-50 px-3 py-2 rounded-lg text-sm font-medium transition duration-150 ease-in-out flex items-center shadow-sm disabled:opacity-50">
                         <i class="fa-regular fa-copy mr-2"></i>
                         <span>复制最近2天</span>
@@ -290,6 +295,37 @@
             }
         }
 
+        // --- 功能：复制提示词 ---
+        async function copyPrompt() {
+            const text = "请提取有投资价值、有逻辑、有道理的信息，以及对应股票，忽略建议排除的股票模块。";
+            const btn = event.currentTarget;
+            const originalHTML = btn.innerHTML;
+            
+            btn.disabled = true;
+            
+            try {
+                const success = await robustCopyToClipboard(text);
+                if (success) {
+                    btn.innerHTML = '<i class="fa-solid fa-check mr-2"></i> 已复制';
+                    btn.classList.add('bg-purple-600', 'text-white', 'border-transparent');
+                    btn.classList.remove('bg-white', 'text-purple-600');
+                } else {
+                    showCopyModal(text);
+                    btn.innerHTML = '<i class="fa-solid fa-check mr-2"></i> 请确认';
+                }
+            } catch (e) {
+                console.error(e);
+                btn.innerHTML = '复制失败';
+            }
+
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.innerHTML = originalHTML;
+                btn.classList.remove('bg-purple-600', 'text-white', 'border-transparent');
+                btn.classList.add('bg-white', 'text-purple-600');
+            }, 2000);
+        }
+
         // --- 数据加载 ---
         async function initApp() {
             const cachedData = localStorage.getItem(CONFIG.cacheKey);
@@ -414,6 +450,14 @@
                 `;
                 contentArea.innerHTML += sectionHtml;
             });
+
+            // 自动展开第一个文件 (最新日期的第一份报告)
+            setTimeout(() => {
+                const firstExpandBtn = contentArea.querySelector('button[onclick^="toggleContent"]');
+                if (firstExpandBtn) {
+                    firstExpandBtn.click();
+                }
+            }, 100);
         }
 
         function renderCard(file, date, index) {
