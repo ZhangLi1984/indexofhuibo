@@ -6,6 +6,8 @@
     <title>每日研报汇编 - 最近7天</title>
     <!-- 引入 Tailwind CSS 进行快速样式设计 -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Marked.js 用于解析 Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <!-- 引入 FontAwesome 图标 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
@@ -52,20 +54,40 @@
             from { opacity: 0; transform: translateY(10px); }
             to { opacity: 1; transform: translateY(0); }
         }
-        /* Markdown 内容预览样式 */
+        
+        /* Markdown 内容预览样式 - 增强版 */
         .markdown-preview {
-            font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
-            font-size: 0.85rem;
-            line-height: 1.5;
-            background-color: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 0.375rem;
-            padding: 1rem;
-            white-space: pre-wrap; /* 保留换行 */
-            overflow-x: auto;
-            /* 移除 max-height 和 overflow-y，让内容自然撑开 */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 0.95rem;
+            line-height: 1.7;
             color: #334155;
+            padding: 0.5rem;
         }
+        .markdown-preview h1 { font-size: 1.6em; font-weight: 700; margin-top: 1.2em; margin-bottom: 0.6em; color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 0.3em; }
+        .markdown-preview h2 { font-size: 1.4em; font-weight: 600; margin-top: 1.2em; margin-bottom: 0.6em; color: #1e293b; }
+        .markdown-preview h3 { font-size: 1.2em; font-weight: 600; margin-top: 1em; margin-bottom: 0.5em; color: #334155; }
+        .markdown-preview p { margin-bottom: 1em; text-align: justify; }
+        .markdown-preview ul { list-style-type: disc; padding-left: 1.5em; margin-bottom: 1em; }
+        .markdown-preview ol { list-style-type: decimal; padding-left: 1.5em; margin-bottom: 1em; }
+        .markdown-preview li { margin-bottom: 0.3em; }
+        .markdown-preview strong { font-weight: 700; color: #0f172a; }
+        .markdown-preview blockquote { border-left: 4px solid #3b82f6; background-color: #f8fafc; padding: 0.5em 1em; margin-bottom: 1em; color: #475569; font-style: italic; border-radius: 0 4px 4px 0; }
+        .markdown-preview code { font-family: 'Menlo', 'Monaco', 'Courier New', monospace; background-color: #f1f5f9; padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.85em; color: #ef4444; }
+        .markdown-preview pre { background-color: #1e293b; color: #f8fafc; padding: 1em; border-radius: 0.5rem; overflow-x: auto; margin-bottom: 1em; }
+        .markdown-preview pre code { background-color: transparent; color: inherit; padding: 0; }
+        
+        /* 表格样式 */
+        .markdown-preview table { width: 100%; border-collapse: collapse; margin-bottom: 1.5em; font-size: 0.9em; overflow-x: auto; display: block; }
+        .markdown-preview thead { background-color: #f8fafc; }
+        .markdown-preview th, .markdown-preview td { border: 1px solid #e2e8f0; padding: 0.75em; text-align: left; }
+        .markdown-preview th { font-weight: 600; color: #1e293b; white-space: nowrap; }
+        .markdown-preview tr:nth-child(even) { background-color: #fcfcfc; }
+        .markdown-preview tr:hover { background-color: #f1f5f9; }
+        
+        .markdown-preview hr { margin: 2em 0; border: 0; border-top: 1px solid #e2e8f0; }
+        .markdown-preview a { color: #2563eb; text-decoration: underline; text-underline-offset: 2px; }
+        .markdown-preview a:hover { color: #1d4ed8; }
+
         /* 模态框样式 */
         .modal-overlay {
             background-color: rgba(0, 0, 0, 0.5);
@@ -507,15 +529,28 @@
         async function toggleContent(url, elementId, btn) {
             const contentDiv = document.getElementById(elementId);
             const btnSpan = btn.querySelector('span');
+            
             if (contentDiv.classList.contains('hidden')) {
                 contentDiv.classList.remove('hidden');
                 btnSpan.innerText = '收起';
+                
+                // Add icon toggle
+                const icon = btn.querySelector('i');
+                if(icon) {
+                    icon.classList.remove('fa-eye');
+                    icon.classList.add('fa-chevron-up');
+                }
+
                 if (!contentDiv.dataset.loaded) {
                     try {
                         const resp = await fetch(url);
                         if (!resp.ok) throw new Error("Fetch failed");
                         const text = await resp.text();
-                        contentDiv.innerHTML = `<div class="markdown-preview">${escapeHtml(text)}</div>`;
+                        
+                        // Use marked to parse
+                        const htmlContent = marked.parse(text);
+                        
+                        contentDiv.innerHTML = `<div class="markdown-preview">${htmlContent}</div>`;
                         contentDiv.dataset.loaded = "true";
                     } catch (e) {
                         contentDiv.innerHTML = `<p class="text-red-500 text-sm">加载失败: ${e.message}</p>`;
@@ -524,6 +559,12 @@
             } else {
                 contentDiv.classList.add('hidden');
                 btnSpan.innerText = '预览';
+                
+                const icon = btn.querySelector('i');
+                if(icon) {
+                    icon.classList.remove('fa-chevron-up');
+                    icon.classList.add('fa-eye');
+                }
             }
         }
 
